@@ -2,6 +2,7 @@
 from pathlib import Path
 import argparse,runpy,sys,json,zipfile,hashlib,traceback
 from collections import Counter
+from gdos_native import SETTINGS
 p=argparse.ArgumentParser();p.add_argument('--donor',required=True);p.add_argument('--doors');p.add_argument('--containers');p.add_argument('--output',required=True);a=p.parse_args()
 output=Path(a.output)
 try:
@@ -28,16 +29,19 @@ try:
  sys.argv=args;runpy.run_path(str(Path(__file__).parent/'generate.py'),run_name='__main__')
  rows=json.loads((output/'reports/manifest.json').read_text());counts=Counter(row['status'] for row in rows)
  patched=counts['render_geometry_grafted']+counts['materials_only']
- if not patched:raise ValueError('No models were patched. Check the base mod folders and graphics meshes. See reports/manifest.json.')
+ if not patched and not counts['native_gdos']:raise ValueError('No models were patched. Check the base mod folders and graphics meshes. See reports/manifest.json.')
  archive=output.with_suffix('.zip')
  if archive.exists():raise ValueError('ZIP destination already exists; it was not overwritten.')
- (output/'README.txt').write_text('SVR Visual Compatibility Patch\n\nInstall this ZIP in MO2 after both the SVR base mod(s) and graphics/PGPatcher output. It must win mesh conflicts. Keep the same graphics mods and textures installed. No ESP is included.\nRegenerate after changing base meshes or replacers. See reports/manifest.json for skipped/unsupported models.\n')
+ instructions='SVR Visual Compatibility Patch\n\nInstall this ZIP in MO2 after both the SVR base mod(s) and graphics/PGPatcher output. It must win mesh conflicts. Keep the same graphics mods and textures installed. No ESP is included.\nRegenerate after changing base meshes or replacers. See reports/manifest.json for skipped/unsupported models.\n'
+ if counts['native_gdos']:instructions+='\nAnimated GDOS Dwemer doors require SVR Physical Doors 0.1.47 or newer. Keep the original GDOS meshes and its sound plugin enabled. These doors keep their original activation, gears and levers.\n'
+ (output/'README.txt').write_text(instructions)
  with zipfile.ZipFile(archive,'x',zipfile.ZIP_DEFLATED,compresslevel=8) as z:
   for file in (output/'meshes').rglob('*.nif'):z.write(file,file.relative_to(output))
+  if (output/SETTINGS).is_file():z.write(output/SETTINGS,SETTINGS)
   for rel in ('README.txt','reports/manifest.json'):z.write(output/rel,rel)
  with zipfile.ZipFile(archive) as z:
   if z.testzip() is not None:raise ValueError('ZIP integrity validation failed.')
- summary={'ok':True,'patched':patched,'unsupported':counts['unsupported_geometry'],'missing_donor':counts['no_donor'],'not_installed':counts['no_physical_input'],'archive':str(archive),'report':str(output/'reports/manifest.json'),'sha256':hashlib.sha256(archive.read_bytes()).hexdigest()}
+ summary={'ok':True,'patched':patched,'native_gdos':counts['native_gdos'],'native_external':counts['native_external_path'],'unsupported':counts['unsupported_geometry'],'missing_donor':counts['no_donor'],'not_installed':counts['no_physical_input'],'archive':str(archive),'report':str(output/'reports/manifest.json'),'sha256':hashlib.sha256(archive.read_bytes()).hexdigest()}
  (output/'summary.json').write_text(json.dumps(summary,indent=2));print(json.dumps(summary))
 except Exception as error:
  print(str(error),file=sys.stderr);traceback.print_exc();sys.exit(1)

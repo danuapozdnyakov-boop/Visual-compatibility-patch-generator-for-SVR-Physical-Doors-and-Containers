@@ -3,10 +3,12 @@ from pathlib import Path
 import argparse,json,re,subprocess,sys,hashlib,struct
 here=Path(__file__).resolve().parent
 from nif_io import Nif,node_offsets,children
+from gdos_native import mechanism_key, record_native_paths, write_settings
 p=argparse.ArgumentParser();p.add_argument('--donor-meshes',type=Path,required=True);p.add_argument('--doors',type=Path);p.add_argument('--containers',type=Path);p.add_argument('--output',type=Path,required=True);a=p.parse_args()
 assert not (a.output/'meshes').exists(), 'Use a fresh output directory (meshes already exists)'
 a.output.mkdir(parents=True,exist_ok=True);work=a.output/'reports';work.mkdir(exist_ok=True)
 rows=[]
+native_mechanisms=set()
 for profile in json.loads((here/'profiles.json').read_text()):
   kind=profile['kind'];folder=a.doors if kind=='doors' else a.containers
   if folder is None:continue
@@ -40,6 +42,12 @@ for profile in json.loads((here/'profiles.json').read_text()):
    # Known SMIM furniture aliases: exact node rename only, no substring-based guessing.
    stage = 'parse_donor'
    donorNif = Nif(donor_data)
+   mechanism = mechanism_key(donorNif, original) if kind == 'doors' else None
+   if mechanism:
+    native_mechanisms.add(mechanism)
+    row.update(status='native_gdos', result='Use the original animated GDOS model with SVR Physical Doors 0.1.47 or newer.')
+    rows.append(row)
+    continue
    stage = 'prepare_donor'
    prepared = False
    aliases={'clutter\\upperclass\\upperdresser01.nif':{'Dresser01Drawer':'Dresser01Drawer01'},'clutter\\upperclass\\upperendtable01.nif':{'EndTable01Drawer':'EndTable01Drawer01'},'clutter\\upperclass\\upperwardrobe01.nif':{'Wardrobe01DoorL':'Wardrobe01DoorL01','Wardrobe01DoorR':'Wardrobe01DoorR02'}}
@@ -58,12 +66,17 @@ for profile in json.loads((here/'profiles.json').read_text()):
     from barrel_cap import prepare_cap
     if not prepare_cap(donorNif):split_barrel(donorNif)
     prepared=True
-   if prepared:
-    donor=work/('donor-'+hashlib.sha256(physical.encode()).hexdigest()[:16]+'.nif');donor.write_bytes(donorNif.encode())
    pairs=profile['pairs']
    stage = 'read_physical_input'
    targetNif=Nif(target.read_bytes())
    pairs=[(leaf.replace('SVR_GrabOnly_','SVR_Physical_') if leaf not in targetNif.strings and leaf.replace('SVR_GrabOnly_','SVR_Physical_') in targetNif.strings else leaf,shadow) for leaf,shadow in pairs]
+   stage = 'prepare_gdos_double_door'
+   from gdos_double_doors import prepare_gdos_double_door
+   if kind == 'doors' and prepare_gdos_double_door(donorNif, original, targetNif, pairs):
+    prepared = True
+    row['donor_preparation'] = 'gdos_double_door_split'
+   if prepared:
+    donor=work/('donor-'+hashlib.sha256(physical.encode()).hexdigest()[:16]+'.nif');donor.write_bytes(donorNif.encode())
    mapping=work/(hashlib.sha256(physical.encode()).hexdigest()[:16]+'.tsv');mapping.write_text(''.join(shadow+'\t'+leaf+'\n' for leaf,shadow in pairs))
    stage = 'native_graft'
    cmd=[str(here/'SVRVisualPatch.exe'),str(target),str(donor),str(native_output),str(mapping)]
@@ -121,6 +134,9 @@ for profile in json.loads((here/'profiles.json').read_text()):
   row['status'] = 'materials_only' if materialOnly else 'render_geometry_grafted'
   row['physics_bytes_identical'] = True
   rows.append(row)
+if a.doors:
+ record_native_paths(rows, a.donor_meshes)
+ write_settings(a.output, native_mechanisms)
 (work/'manifest.json').write_text(json.dumps(rows,indent=2))
 from collections import Counter
 print(json.dumps(dict(Counter(row['status'] for row in rows)),indent=2))

@@ -1,8 +1,13 @@
-# SVR Visual Compatibility Generator 0.4.2 Beta
+# SVR Visual Compatibility Generator 0.4.4 Beta
 
 Source for an optional Skyrim VR mesh compatibility tool. It copies render geometry,
 UVs and shader/material references from locally installed graphics meshes into supported
 SVR Physical Doors / Containers meshes, preserving their Havok blocks byte for byte.
+
+## Changes in 0.4.4
+- Adds support for selected Glorious Doors of Skyrim (GDOS) mesh variants.
+- The two supported GDOS Dwemer mechanisms require SVR Physical Doors 0.1.47 or newer. Keep the original GDOS meshes enabled.
+- Verified generator output offline. In-headset verification is pending.
 
 ## Changes in 0.4.2
 - Supports the reported Solitude interior door node alias.
