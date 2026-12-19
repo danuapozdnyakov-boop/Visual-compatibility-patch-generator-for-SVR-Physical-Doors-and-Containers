@@ -40,12 +40,16 @@ def mechanism_key(nif, original):
     return key if required <= nodes else None
 
 
-def write_settings(output, keys):
-    if not keys:
+def write_settings(output, keys, physical_gate=False):
+    if not keys and not physical_gate:
         return
     destination = output / SETTINGS
     destination.parent.mkdir(parents=True, exist_ok=True)
-    destination.write_text('[NativeGDOS]\n' + ''.join(f'{key}=1\n' for key in sorted(keys)), encoding='ascii')
+    settings = ''.join(f'{key}=1\n' for key in sorted(keys))
+    if physical_gate:
+        # Doors 0.1.50 auto-selects native GDOS even when a patch is installed.
+        settings += 'SolitudeGate=0\n'
+    destination.write_text('[NativeGDOS]\n' + settings, encoding='ascii')
 
 
 def record_native_paths(rows, donor_root):

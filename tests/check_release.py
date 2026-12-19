@@ -1,0 +1,103 @@
+"""Exercise an extracted release against local GDOS samples. No game assets included."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+from zipfile import ZipFile
+
+
+parser = argparse.ArgumentParser()
+for key in ('archive', 'doors', 'standard', 'sliding', 'mixed', 'dwemer'):
+    parser.add_argument('--' + key, type=Path, required=True)
+args = parser.parse_args()
+root = Path(tempfile.mkdtemp(prefix='test-', dir=args.archive.resolve().parent.parent/'build'))
+app = root/'release'
+with ZipFile(args.archive) as z:
+    assert z.testzip() is None
+    assert len(z.namelist()) == len(set(z.namelist()))
+    assert not any(n.lower().endswith(('.nif','.dds','.esp','.log','.pyc')) for n in z.namelist())
+    z.extractall(app)
+sys.path.insert(0, str(app/'app'))
+from nif_io import Nif
+from gdos_gate import GATE, verify_gate
+from gdos_native import SETTINGS
+
+physical = 'meshes/svrphysicaldoorsg110/' + GATE.replace('\\','/')
+source = args.doors / physical
+originals = [args.standard, args.sliding, source]
+digest = lambda p: hashlib.sha256(p.read_bytes()).digest()
+before = list(map(digest, originals))
+dwemer = ['DwemerLargeDoor=1', 'DwemerLargeDoorLoad=1']
+
+
+def run_gui(case, **choices):
+    config = root/(case + '.json')
+    result = root/(case + '-result.json')
+    config.write_text(json.dumps(dict(choices, doors=args.doors, output=root/case,
+                                      result=result), default=str), encoding='utf-8')
+    subprocess.run([app/'SVR Visual Compatibility.exe', '--selftest', config],
+                   check=True, timeout=90)
+    state = json.loads(result.read_text(encoding='utf-8-sig'))
+    assert state['exists'] and state['buttonEnabled'], state
+    archive = Path(state['archive'])
+    with ZipFile(archive) as z:
+        assert z.testzip() is None
+        assert z.namelist().count(SETTINGS.as_posix()) == 1
+        settings = z.read(SETTINGS.as_posix()).decode().splitlines()
+        rows = json.loads(z.read('reports/manifest.json'))
+        assert all(r['status'] != 'unsupported_geometry' for r in rows)
+        if case == 'dwemer':
+            assert settings == ['[NativeGDOS]', *dwemer]
+            assert physical not in z.namelist()
+        else:
+            row = next(r for r in rows if r['original'] == GATE)
+            variant = 'sliding' if case in ('override', 'sliding') else 'standard'
+            assert row['gdos_gate'] == variant and row['gate_materials_verified']
+            assert row['reachable_surfaces'] == 5 and row['physics_bytes_identical']
+            assert row['original_donor_sha256'] == digest(getattr(args, variant)).hex()
+            keys = dwemer if case in ('override', 'mixed') else []
+            assert settings == ['[NativeGDOS]', *keys, 'SolitudeGate=0']
+            nif = Nif(z.read(physical))
+            havok = lambda n: [(i,k,b) for i,(k,b) in enumerate(n.blocks) if k.startswith('bhk')]
+            assert havok(nif) == havok(Nif(source.read_bytes())) != []
+            if case in ('mixed', 'override'):
+                assert sum(n.endswith('.nif') for n in z.namelist()) == 49
+            else:
+                assert sum(n.endswith('.nif') for n in z.namelist()) == 1
+    print('PASS', case, flush=True)
+    return archive
+
+
+standard = run_gui('standard', gate=args.standard)
+run_gui('sliding', gate=args.sliding)
+run_gui('mixed', donor=args.mixed)
+run_gui('override', donor=args.mixed, gate=args.sliding)
+run_gui('dwemer', donor=args.dwemer)
+with ZipFile(standard) as z:
+    output = Nif(z.read(physical))
+    donor = Nif(args.standard.read_bytes())
+    pairs = [('SVR_Physical_17', 'SGateDoorLeft'), ('SVR_Physical_26', 'SGateDoorRight')]
+    verify_gate(donor, output, pairs, 'standard')
+    for kind, offset in [('BSShaderTextureSet', 12), ('BSLightingShaderProperty', 20),
+                         ('BSTriShape', 132)]:
+        block = next(b for k,b in reversed(output.blocks) if k == kind)
+        block[offset] ^= 16
+        try:
+            verify_gate(donor, output, pairs, 'standard')
+        except ValueError:
+            pass
+        else:
+            raise AssertionError('Undetected mutation in ' + kind)
+        block[offset] ^= 16
+bad = root/'bad'
+result = subprocess.run([app/'runtime/python.exe', app/'app/gui_worker.py',
+                         '--doors', args.doors, '--gate', source, '--output', bad],
+                        timeout=30, capture_output=True)
+assert result.returncode and b'GDOS Solitude gate failed' in result.stderr
+assert not bad.with_suffix('.zip').exists() and not (bad/SETTINGS).exists()
+assert before == list(map(digest, originals))
+print('PASS invalid gate, material/vertex mutations and input hashes')
+print(root.name)

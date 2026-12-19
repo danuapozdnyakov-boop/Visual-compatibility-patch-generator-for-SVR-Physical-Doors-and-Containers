@@ -4,16 +4,27 @@ import argparse,json,re,subprocess,sys,hashlib,struct
 here=Path(__file__).resolve().parent
 from nif_io import Nif,node_offsets,children
 from gdos_native import mechanism_key, record_native_paths, write_settings
-p=argparse.ArgumentParser();p.add_argument('--donor-meshes',type=Path,required=True);p.add_argument('--doors',type=Path);p.add_argument('--containers',type=Path);p.add_argument('--output',type=Path,required=True);a=p.parse_args()
+from gdos_gate import GATE, identify_gate, verify_gate
+p=argparse.ArgumentParser();p.add_argument('--donor-meshes',type=Path);p.add_argument('--gate',type=Path);p.add_argument('--doors',type=Path);p.add_argument('--containers',type=Path);p.add_argument('--output',type=Path,required=True);a=p.parse_args()
+if not a.donor_meshes and not a.gate:p.error('Select graphics meshes or a GDOS Solitude gate.')
+if a.gate and not a.doors:p.error('The Solitude gate requires a Doors folder.')
 assert not (a.output/'meshes').exists(), 'Use a fresh output directory (meshes already exists)'
 a.output.mkdir(parents=True,exist_ok=True);work=a.output/'reports';work.mkdir(exist_ok=True)
 rows=[]
 native_mechanisms=set()
+physical_gate=False
 for profile in json.loads((here/'profiles.json').read_text()):
   kind=profile['kind'];folder=a.doors if kind=='doors' else a.containers
   if folder is None:continue
   original=profile['original'];physical=profile['physical']
-  target=folder/'meshes'/physical.replace('\\','/');donor=a.donor_meshes/original.replace('\\','/');out=a.output/'meshes'/physical.replace('\\','/')
+  # Older Doors versions still install the unsuffixed Whiterun prison grate.
+  if original == r'architecture\whiterun\wrinteriors\wrdungeon\wrprisoncellfloorgrate01door.nif':
+   supported = physical[:-4] + '_floorsupport.nif'
+   if (folder/'meshes'/supported.replace('\\','/')).is_file():
+    physical = supported
+  gate_override = a.gate if original == GATE else None
+  if not gate_override and not a.donor_meshes:continue
+  target=folder/'meshes'/physical.replace('\\','/');donor=gate_override or a.donor_meshes/original.replace('\\','/');out=a.output/'meshes'/physical.replace('\\','/')
   row={'kind':kind,'original':original,'physical':physical}
   if not target.exists() or not donor.exists():row['status']='no_donor' if not donor.exists() else 'no_physical_input';rows.append(row);continue
   assert target.resolve()!=out.resolve() and donor.resolve()!=out.resolve()
@@ -42,6 +53,9 @@ for profile in json.loads((here/'profiles.json').read_text()):
    # Known SMIM furniture aliases: exact node rename only, no substring-based guessing.
    stage = 'parse_donor'
    donorNif = Nif(donor_data)
+   gate_variant = identify_gate(donorNif) if original == GATE else None
+   if gate_override and not gate_variant:
+    raise ValueError('Choose the original GDOS sgatedoor.nif (standard or sliding), not an SVR mesh.')
    mechanism = mechanism_key(donorNif, original) if kind == 'doors' else None
    if mechanism:
     native_mechanisms.add(mechanism)
@@ -93,7 +107,7 @@ for profile in json.loads((here/'profiles.json').read_text()):
    old = targetNif
    new = Nif(native_output.read_bytes())
    for shader,raw in new.blocks:
-    if shader=='BSLightingShaderProperty':
+    if not gate_variant and shader=='BSLightingShaderProperty':
      flags=20+4*struct.unpack_from('<I',raw,8)[0];struct.pack_into('<I',raw,flags,struct.unpack_from('<I',raw,flags)[0]|16)
    def reachable_shapes(n):
     seen=set();shapes=set()
@@ -117,6 +131,10 @@ for profile in json.loads((here/'profiles.json').read_text()):
    assert {v for v in old.strings if v.startswith(('SVR_','SVC_'))}.issubset(set(new.strings)),original
    stage = 'encode_graft'
    encoded = new.encode()
+   if gate_variant:
+    stage = 'verify_solitude_gate'
+    verify_gate(donorNif, Nif(encoded), pairs, gate_variant)
+    row.update(gdos_gate=gate_variant, gate_materials_verified=True, gate_leaf_mapping_verified=True)
    row['source_sha256'] = hashlib.sha256(target.read_bytes()).hexdigest()
    row['donor_sha256'] = hashlib.sha256(donor.read_bytes()).hexdigest()
   except (ValueError, AssertionError, IndexError, struct.error, RecursionError, subprocess.TimeoutExpired, FileNotFoundError) as error:
@@ -131,12 +149,14 @@ for profile in json.loads((here/'profiles.json').read_text()):
   # Only verified output becomes visible to MO2 and the ZIP packager.
   out.parent.mkdir(parents=True, exist_ok=True)
   out.write_bytes(encoded)
+  if gate_variant:
+   physical_gate=True
   row['status'] = 'materials_only' if materialOnly else 'render_geometry_grafted'
   row['physics_bytes_identical'] = True
   rows.append(row)
 if a.doors:
- record_native_paths(rows, a.donor_meshes)
- write_settings(a.output, native_mechanisms)
+ if a.donor_meshes:record_native_paths(rows, a.donor_meshes)
+ write_settings(a.output, native_mechanisms, physical_gate)
 (work/'manifest.json').write_text(json.dumps(rows,indent=2))
 from collections import Counter
 print(json.dumps(dict(Counter(row['status'] for row in rows)),indent=2))

@@ -1,0 +1,22 @@
+0.4.5 Beta | Glorious Doors of Skyrim (GDOS) and Solitude
+
+The generator now checks all five parts of the Solitude gate, including UVs,
+shader settings, texture paths and placement on each leaf. It preserves the
+original GDOS material flags and the SVR collision data. Both the standard
+and Sliding Door meshes use two hinged leaves with SVR physics.
+
+1. Select the active SVR Physical Doors folder. Keep GDOS and its textures enabled.
+2. Select your installed GDOS folder or graphics output. If the gate is missing
+   or the wrong version wins, use the optional file field to pick the original
+   GDOS meshes\architecture\solitude\doors\sgatedoor.nif. This replaces only
+   the gate input. Leave the graphics folder blank for a gate-only patch.
+3. Generate one combined ZIP for all your GDOS options. Replace the old patch
+   in MO2. The new one must win both mesh and SVRPhysicalDoors.GDOS.ini conflicts.
+   Restart Skyrim VR. No manual INI edits are needed with Doors 0.1.50.
+
+If the textures still look wrong, check which mod supplies SDoorGate01.dds,
+SDoorGate01_n.dds and SDoorGate01_em.dds in MO2. The generator does not copy
+textures. Please include the gate entry from reports/manifest.json and a screenshot.
+
+Also supports the updated Whiterun prison floor grate mesh path.
+Verified offline. In-game feedback is welcome.
