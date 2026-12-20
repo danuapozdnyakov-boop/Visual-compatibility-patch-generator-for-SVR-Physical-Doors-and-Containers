@@ -4,20 +4,15 @@ import argparse,runpy,sys,json,zipfile,hashlib,traceback
 from collections import Counter
 from gdos_native import SETTINGS
 from gdos_gate import GATE
-p=argparse.ArgumentParser();p.add_argument('--donor');p.add_argument('--gate');p.add_argument('--doors');p.add_argument('--containers');p.add_argument('--output',required=True);a=p.parse_args()
+p=argparse.ArgumentParser();p.add_argument('--donor',required=True);p.add_argument('--doors');p.add_argument('--containers');p.add_argument('--output',required=True);a=p.parse_args()
 output=Path(a.output)
 try:
- gate=Path(a.gate).resolve() if a.gate else None
- donor=Path(a.donor).resolve() if a.donor else None
- if gate:
-  if not a.doors:raise ValueError('Choose SVR Physical Doors for the Solitude gate.')
-  if not gate.is_file() or gate.name.lower()!='sgatedoor.nif':raise ValueError('Choose an existing GDOS sgatedoor.nif file.')
- if donor:
-  if donor.name.lower()!='meshes' and (donor/'meshes').is_dir():donor=donor/'meshes'
-  if not donor.is_dir():raise ValueError('Graphics meshes folder does not exist.')
-  profiles=json.loads((Path(__file__).parent/'profiles.json').read_text())
-  if not any((donor/item['original'].replace('\\','/')).is_file() for item in profiles):raise ValueError('No supported original-path meshes found. Select your graphics/PGPatcher output meshes folder, not the SVR patch folder. For a gate-only patch leave the graphics folder blank.')
- elif not gate:raise ValueError('Choose a graphics folder or a GDOS Solitude gate.')
+ donor=Path(a.donor).resolve()
+ if donor.name.lower()!='meshes' and (donor/'meshes').is_dir():donor=donor/'meshes'
+ if not donor.is_dir():raise ValueError('Graphics meshes folder does not exist.')
+ profiles=json.loads((Path(__file__).parent/'profiles.json').read_text())
+ if not any((donor/item['original'].replace('\\','/')).is_file() for item in profiles):
+  raise ValueError('No supported original-path meshes found. Select the installed graphics mod or PGPatcher output folder.')
  chosen={}
  for name in ('doors','containers'):
   value=getattr(a,name)
@@ -28,21 +23,17 @@ try:
   chosen[name]=folder
  if not chosen:raise ValueError('Choose at least one SVR base mod folder.')
  destination=output.resolve()
- for input_path in [donor,gate.parent if gate else None,*chosen.values()]:
-  if input_path is None:continue
+ for input_path in [donor,*chosen.values()]:
   if destination==input_path or destination.is_relative_to(input_path) or input_path.is_relative_to(destination):raise ValueError('Output must be separate from all input folders.')
  if output.exists():raise ValueError('Output folder already exists. Choose a new destination.')
  args=['generate.py','--output',str(output)]
- if donor:args+=['--donor-meshes',str(donor)]
- if gate:args+=['--gate',str(gate)]
+ args+=['--donor-meshes',str(donor)]
  for name,folder in chosen.items():args += ['--'+name,str(folder)]
  sys.argv=args;runpy.run_path(str(Path(__file__).parent/'generate.py'),run_name='__main__')
  rows=json.loads((output/'reports/manifest.json').read_text());counts=Counter(row['status'] for row in rows)
  patched=counts['render_geometry_grafted']+counts['materials_only']
  gate_row=next((r for r in rows if r['original']==GATE),{})
  variant=gate_row.get('gdos_gate','')
- if gate and not variant:
-  raise ValueError('GDOS Solitude gate failed. '+gate_row.get('result',gate_row.get('status','No gate profile'))+' See reports/manifest.json.')
  if not patched and not counts['native_gdos']:raise ValueError('No models were patched. Check the base mod folders and graphics meshes. See reports/manifest.json.')
  archive=output.with_suffix('.zip')
  if archive.exists():raise ValueError('ZIP destination already exists; it was not overwritten.')

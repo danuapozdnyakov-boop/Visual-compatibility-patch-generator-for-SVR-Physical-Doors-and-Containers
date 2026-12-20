@@ -1,21 +1,21 @@
-# SVR Visual Compatibility Generator 0.4.5 Beta
+# SVR Visual Compatibility Generator 0.4.6 Beta
 
 Source for an optional Skyrim VR mesh compatibility tool. It copies render geometry,
 UVs and shader/material references from locally installed graphics meshes into supported
 SVR Physical Doors / Containers meshes, preserving their Havok blocks byte for byte.
 
-## Changes in 0.4.5
+## Changes in 0.4.6
 - Recognizes the standard and sliding GDOS Solitude meshes. Both produce hinged SVR gates.
 - Checks all five surfaces, UVs, material settings, texture paths and leaf assignments.
 - Writes SolitudeGate=0 for verified gates so Doors 0.1.50 uses the patched mesh.
-- Select the installed GDOS folder as usual. If your graphics output omits the gate,
-  select the original GDOS sgatedoor.nif in the optional file field. It takes precedence
-  for that gate only. Leave the graphics folder blank for a gate-only patch.
+- Choose your graphics folder as usual. The generator detects the gate automatically.
+  With an identifiable MO2 profile, it can also use the winning loose GDOS gate
+  if graphics output omits it or an enabled GDOS mod has higher priority.
 - Install one combined patch after the base mods and graphics output in MO2. It must
   win both mesh and SVRPhysicalDoors.GDOS.ini conflicts. Keep GDOS textures installed.
 - Detects the revised Whiterun prison grate path and retains older Doors support.
 
-## Packaging and testing 0.4.5
+## Packaging and testing 0.4.6
 
 Run `python package_release.py <original-0.4.4-zip>` on Windows with Python 3.10+ and
 the .NET Framework compiler. This verifies the previous ZIP, reuses its unchanged

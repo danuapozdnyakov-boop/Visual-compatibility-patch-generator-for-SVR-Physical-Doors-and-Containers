@@ -1,4 +1,4 @@
-"""Build 0.4.5 from the pinned 0.4.4 runtime/helper and current GUI and app sources."""
+"""Build 0.4.6 from the pinned 0.4.4 runtime/helper and current GUI and app sources."""
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -9,7 +9,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 ROOT = Path(__file__).resolve().parent
 EXE = 'SVR Visual Compatibility.exe'
-VERSION = '0.4.5'
+VERSION = '0.4.6'
 
 
 def build(previous):
@@ -26,10 +26,10 @@ def build(previous):
                     '/reference:System.Web.Extensions.dll', '/out:' + str(exe),
                     str(ROOT / 'gui/Wizard.cs')], check=True)
     archive = ROOT / 'out' / f'SVR-Visual-Compatibility-Generator-{VERSION}-beta.zip'
-    changes = (ROOT / 'CHANGES-0.4.5.txt').read_text(encoding='utf-8')
+    changes = (ROOT / 'CHANGES-0.4.6.txt').read_text(encoding='utf-8')
     ru = (ROOT / 'gate-ru.txt').read_text(encoding='utf-8')
     files = {EXE: exe, 'source/Wizard.cs': ROOT / 'gui/Wizard.cs',
-             'CHANGES-0.4.5.txt': ROOT / 'CHANGES-0.4.5.txt'}
+             'CHANGES-0.4.6.txt': ROOT / 'CHANGES-0.4.6.txt'}
     for path in (ROOT / 'app').iterdir():
         if path.suffix in ('.py', '.json'):
             files['app/' + path.name] = path
@@ -42,11 +42,11 @@ def build(previous):
                 _, body = data.decode('cp1252').split('\n', 1)
                 body = body.replace('A zero-model result is treated as a failure.',
                                     'A settings-only result is valid for GDOS Dwemer mechanisms.')
-                data = ('SVR Visual Compatibility Generator 0.4.5 Beta - Windows x64\n\n'
+                data = ('SVR Visual Compatibility Generator 0.4.6 Beta - Windows x64\n\n'
                         + changes + '\n' + body).encode('utf-8')
             elif item == 'ПРОЧТИ.txt':
                 _, body = data.decode('utf-8-sig').split('\n', 1)
-                data = ('SVR Visual Compatibility Generator 0.4.5 Beta\n\n'
+                data = ('SVR Visual Compatibility Generator 0.4.6 Beta\n\n'
                         + ru + '\n' + body).encode('utf-8-sig')
             new.writestr(item, data)
         for item, path in files.items():

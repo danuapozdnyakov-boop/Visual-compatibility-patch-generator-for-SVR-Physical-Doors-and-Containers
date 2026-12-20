@@ -1,0 +1,16 @@
+0.4.6 Beta | Automatic GDOS Solitude gate support
+
+Select your graphics mod or PGPatcher output as usual and click Create patch.
+The generator recognizes the standard and Sliding Door versions of the GDOS
+Solitude gate automatically. Both use two hinged leaves with SVR physics.
+
+If the graphics output omits the gate, the generator can find the winning
+loose GDOS mesh in the selected MO2 profile, including Overwrite. If the
+profile cannot be identified, it uses only the selected graphics folder.
+
+Keep GDOS and its textures enabled. Replace the old patch in MO2 and let the
+new ZIP win mesh and SVRPhysicalDoors.GDOS.ini conflicts. Restart Skyrim VR.
+
+The generator checks the five gate surfaces, UVs, materials and leaf positions.
+It preserves the SVR collision data and supports the updated Whiterun prison grate.
+Verified offline. In-game feedback is welcome.

@@ -5,9 +5,9 @@ here=Path(__file__).resolve().parent
 from nif_io import Nif,node_offsets,children
 from gdos_native import mechanism_key, record_native_paths, write_settings
 from gdos_gate import GATE, identify_gate, verify_gate
-p=argparse.ArgumentParser();p.add_argument('--donor-meshes',type=Path);p.add_argument('--gate',type=Path);p.add_argument('--doors',type=Path);p.add_argument('--containers',type=Path);p.add_argument('--output',type=Path,required=True);a=p.parse_args()
-if not a.donor_meshes and not a.gate:p.error('Select graphics meshes or a GDOS Solitude gate.')
-if a.gate and not a.doors:p.error('The Solitude gate requires a Doors folder.')
+p=argparse.ArgumentParser();p.add_argument('--donor-meshes',type=Path,required=True);p.add_argument('--doors',type=Path);p.add_argument('--containers',type=Path);p.add_argument('--output',type=Path,required=True);a=p.parse_args()
+from mo2_gate import discover_gate
+active_gate = discover_gate(a.doors, a.donor_meshes.resolve()) if a.doors else None
 assert not (a.output/'meshes').exists(), 'Use a fresh output directory (meshes already exists)'
 a.output.mkdir(parents=True,exist_ok=True);work=a.output/'reports';work.mkdir(exist_ok=True)
 rows=[]
@@ -22,8 +22,7 @@ for profile in json.loads((here/'profiles.json').read_text()):
    supported = physical[:-4] + '_floorsupport.nif'
    if (folder/'meshes'/supported.replace('\\','/')).is_file():
     physical = supported
-  gate_override = a.gate if original == GATE else None
-  if not gate_override and not a.donor_meshes:continue
+  gate_override = active_gate if original == GATE else None
   target=folder/'meshes'/physical.replace('\\','/');donor=gate_override or a.donor_meshes/original.replace('\\','/');out=a.output/'meshes'/physical.replace('\\','/')
   row={'kind':kind,'original':original,'physical':physical}
   if not target.exists() or not donor.exists():row['status']='no_donor' if not donor.exists() else 'no_physical_input';rows.append(row);continue
@@ -54,8 +53,9 @@ for profile in json.loads((here/'profiles.json').read_text()):
    stage = 'parse_donor'
    donorNif = Nif(donor_data)
    gate_variant = identify_gate(donorNif) if original == GATE else None
+   if gate_override:row['gate_source']='mo2_profile'
    if gate_override and not gate_variant:
-    raise ValueError('Choose the original GDOS sgatedoor.nif (standard or sliding), not an SVR mesh.')
+    raise ValueError('Active GDOS model changed during generation. Run the generator again.')
    mechanism = mechanism_key(donorNif, original) if kind == 'doors' else None
    if mechanism:
     native_mechanisms.add(mechanism)
@@ -155,7 +155,7 @@ for profile in json.loads((here/'profiles.json').read_text()):
   row['physics_bytes_identical'] = True
   rows.append(row)
 if a.doors:
- if a.donor_meshes:record_native_paths(rows, a.donor_meshes)
+ record_native_paths(rows, a.donor_meshes)
  write_settings(a.output, native_mechanisms, physical_gate)
 (work/'manifest.json').write_text(json.dumps(rows,indent=2))
 from collections import Counter
